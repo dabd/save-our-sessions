@@ -17,13 +17,42 @@ set -euo pipefail
 
 out="${TMUX_AGENT_SIDECAR:-${TMUX_CLAUDE_SIDECAR:-$HOME/.local/share/tmux/resurrect/agent-ids.last}}"
 mkdir -p "$(dirname "$out")" 2>/dev/null || true
-
-# Codex fires no SessionStart hook on `codex resume`, so a resumed pane would
-# stay unstamped (or keep a stale stamp) forever. Backfill from live process
-# state before every snapshot; best-effort, never blocks the save.
-"$(dirname "$0")/stamp-live-codex-panes.sh" >/dev/null 2>&1 || true
-
 tab=$'\t'
+
+# Refresh both agents from live process state before every snapshot. This
+# repairs late/missed hooks and records which panes genuinely host an agent.
+# Shell panes absent from that live set have their stale recovery tuple cleared;
+# non-shell panes are retained if detection is inconclusive. Codex runs first
+# so Claude's explicit interactive-root registry wins over an incidental Codex
+# rollout opened by a Claude process.
+live_panes="$(mktemp)"
+trap 'rm -f "$live_panes"' EXIT
+: > "$live_panes"
+detectors_ok=true
+if ! TMUX_LIVE_AGENT_PANES="$live_panes" \
+  "$(dirname "$0")/stamp-live-codex-panes.sh" >/dev/null 2>&1; then
+  detectors_ok=false
+fi
+if ! TMUX_LIVE_AGENT_PANES="$live_panes" \
+  "$(dirname "$0")/stamp-live-claude-panes.sh" >/dev/null 2>&1; then
+  detectors_ok=false
+fi
+
+if $detectors_ok; then
+  tmux list-panes -a -F "#{pane_id}${tab}#{pane_current_command}" \
+  | while IFS="$tab" read -r pane_id command; do
+      grep -qxF "$pane_id" "$live_panes" && continue
+      case "$command" in
+        sh|bash|dash|ksh|zsh|fish)
+          tmux set -p -u -t "$pane_id" @agent_kind 2>/dev/null || true
+          tmux set -p -u -t "$pane_id" @agent_session_id 2>/dev/null || true
+          tmux set -p -u -t "$pane_id" @agent_launcher 2>/dev/null || true
+          tmux set -p -u -t "$pane_id" @claude_session_id 2>/dev/null || true
+          ;;
+      esac
+    done
+fi
+
 # Columns: session_name, window_index, pane_index, window_name, agent_kind,
 #          session_id, agent_launcher
 # Prefer @agent_session_id/@agent_kind; fall back to the legacy @claude_session_id.

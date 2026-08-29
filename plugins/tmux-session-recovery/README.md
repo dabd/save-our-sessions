@@ -12,10 +12,12 @@ Tracing logs by hand recovers it slowly. Matching by working directory fails whe
 
 Recording happens at session start, not at kill time. A tmux hook cannot read a dead pane's environment. A shell trap does not fire on a hard kill. Capturing "when the session ends" is unreliable, so a Claude Code `SessionStart` hook fires on start or resume and does two things:
 
-1. Stamps the pane with the tmux options `@claude_session_id` and `@agent_launcher`, both queryable from the tmux server.
+1. Stamps the pane with the agent-neutral tmux options `@agent_kind`, `@agent_session_id`, and `@agent_launcher`, plus the legacy `@claude_session_id`, all queryable from the tmux server. Writing the complete tuple replaces stale state when a pane switches between Claude and Codex.
 2. Appends one row to `~/.local/share/tmux/claude-sessions.log`, keyed by pane position (`session_name`, `window_index`, `pane_index`, `window_name`) plus the working directory and the launcher. Position is the key that survives a restart. That is what recovers the mapping when several sessions share a directory.
 
 The session id comes from the hook's stdin JSON (`session_id`). The working directory is stored verbatim, never turned into a Claude projects slug. Claude replaces both `/` and `.` with `-`, so reconstructing the slug is error-prone.
+
+Claude child processes can also fire `SessionStart` after inheriting the root process's tmux pane. Before stamping, the recorder checks Claude's live session registry for the interactive root attached to that pane. It uses the hook-provided id only when the root registry entry does not exist yet, as can happen during initial startup.
 
 The launcher is the command that reattaches the session to the right config dir. Sessions under distinct `CLAUDE_CONFIG_DIR`s are stored separately, so a bare `claude --resume` cannot reach one recorded under a different dir. The launcher is the config dir's basename with its leading dot stripped: `~/.claude` gives `claude`, `~/.claude-personal` gives `claude-personal`, matching the shell wrappers that pin each dir. `CLAUDE_CONFIG_DIR` is read from the hook's environment.
 
@@ -96,7 +98,9 @@ The capture half is this plugin. tmux-resurrect closes the loop.
 
 `scripts/tmux-agent-snapshot.sh` runs at every resurrect save. It writes each pane's id by position to `~/.local/share/tmux/resurrect/agent-ids.last`. Wire it as the `@resurrect-hook-post-save-all` hook (see the repository README).
 
-`scripts/tmux-agent-recover.sh` runs after a restart. It prints the resume command per restored pane, matched by position, with the append log as a fallback.
+Before writing, the snapshot refreshes Claude mappings from Claude's live session registry and Codex mappings from open rollout files. It then clears old recovery stamps from confirmed shell panes that have no live agent. This makes pane reuse and clean agent exits self-healing while retaining non-shell panes when process detection is inconclusive.
+
+`scripts/tmux-agent-recover.sh` runs after a restart. It prints the resume command per restored pane, matched by position. An append-log row at least as new as the sidecar supersedes that pane's snapshot row, covering sessions started or replaced between resurrect saves without reviving older sessions that previously occupied an intentionally empty pane.
 
 The scripts are agent-neutral. A pane is recovered if it carries `@agent_session_id` (with `@agent_kind`, default `claude`), or the legacy `@claude_session_id` the SessionStart hook sets. The reader dispatches by kind and launcher: `<launcher> --resume <id>` for claude (e.g. `claude-personal --resume <id>`), `<launcher> resume <id>` for codex. Rows and sidecar entries predating the launcher column default to `claude`, so old logs still recover.
 

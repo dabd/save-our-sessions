@@ -34,6 +34,7 @@ command -v tmux >/dev/null 2>&1 || exit 0
 tmux set -p -t "$TMUX_PANE" @agent_kind codex 2>/dev/null || true
 tmux set -p -t "$TMUX_PANE" @agent_session_id "$sid" 2>/dev/null || true
 tmux set -p -t "$TMUX_PANE" @agent_launcher "$launcher" 2>/dev/null || true
+tmux set -p -u -t "$TMUX_PANE" @claude_session_id 2>/dev/null || true
 
 # Append an immutable positional row (survives a hard crash with no resurrect
 # save). Same 8 columns as the Claude recorder plus a trailing agent-kind
