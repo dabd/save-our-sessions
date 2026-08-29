@@ -38,8 +38,20 @@ fi
 [ -n "$sid" ] || exit 0
 command -v tmux >/dev/null 2>&1 || exit 0
 
-# Stamp the live pane (server-queryable bindings). @agent_launcher lets the
-# resurrect snapshot carry the launcher into the sidecar.
+# A SessionStart hook can also run in a child/sub-agent process that inherited
+# the root's TMUX_PANE. Prefer the live interactive root registered for this
+# pane, otherwise the child id would replace the resumable root id. New root
+# sessions can fire this hook before their registry row exists, so retain the
+# hook-provided id as the fallback.
+root_sid="$("$(dirname "$0")/list-live-claude-sessions.py" "$cfg" 2>/dev/null \
+  | awk -F'\t' -v pane="$TMUX_PANE" '$1==pane { print $2; exit }')"
+[ -n "$root_sid" ] && sid="$root_sid"
+
+# Stamp both the agent-neutral bindings and the legacy Claude binding. A pane
+# may previously have hosted Codex; replacing the unified tuple prevents that
+# stale Codex id from winning when the resurrect snapshot is written.
+tmux set -p -t "$TMUX_PANE" @agent_kind claude 2>/dev/null || true
+tmux set -p -t "$TMUX_PANE" @agent_session_id "$sid" 2>/dev/null || true
 tmux set -p -t "$TMUX_PANE" @claude_session_id "$sid" 2>/dev/null || true
 tmux set -p -t "$TMUX_PANE" @agent_launcher "$launcher" 2>/dev/null || true
 

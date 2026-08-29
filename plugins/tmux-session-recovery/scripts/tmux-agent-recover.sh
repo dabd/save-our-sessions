@@ -9,6 +9,20 @@ set -euo pipefail
 sidecar="${TMUX_AGENT_SIDECAR:-${TMUX_CLAUDE_SIDECAR:-$HOME/.local/share/tmux/resurrect/agent-ids.last}}"
 log="${TMUX_AGENT_LOG:-${TMUX_CLAUDE_LOG:-$HOME/.local/share/tmux/claude-sessions.log}}"
 
+# The append log closes the interval between resurrect saves, but a positional
+# row older than the current sidecar is stale by definition. Without this
+# cutoff, an intentionally empty pane is repopulated from an unrelated session
+# that used the same window days earlier.
+sidecar_cutoff=""
+if [ -f "$sidecar" ]; then
+  sidecar_epoch="$(stat -f '%m' "$sidecar" 2>/dev/null \
+    || stat -c '%Y' "$sidecar" 2>/dev/null || printf '')"
+  if [ -n "$sidecar_epoch" ]; then
+    sidecar_cutoff="$(date -u -r "$sidecar_epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null \
+      || date -u -d "@$sidecar_epoch" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || printf '')"
+  fi
+fi
+
 # resume_cmd <agent_kind> <id> <launcher> -> the command string to relaunch that
 # session. The launcher is the wrapper that pins the right config dir (e.g.
 # claude-personal); kind selects the resume syntax (claude uses --resume, codex
@@ -56,15 +70,17 @@ resume_at() {
 # persistent log carries launcher in $8 and agent kind in $9; rows predating
 # either column default to "claude".
 lookup() {
-  local s="$1" w="$2" p="$3" hit=""
+  local s="$1" w="$2" p="$3" hit="" log_hit=""
   if [ -f "$sidecar" ]; then
     hit="$(awk -F'\t' -v s="$s" -v w="$w" -v p="$p" \
       '$1==s && $2==w && $3==p { print $5 "\t" $6 "\t" ($7==""?"claude":$7); exit }' "$sidecar")"
   fi
-  if [ -z "$hit" ] && [ -f "$log" ]; then
-    hit="$(awk -F'\t' -v s="$s" -v w="$w" -v p="$p" \
-      '$3==s && $4==w && $5==p { id=$2; lchr=($8==""?"claude":$8); kind=($9==""?"claude":$9) }
+  if [ -f "$log" ]; then
+    log_hit="$(awk -F'\t' -v s="$s" -v w="$w" -v p="$p" -v cutoff="$sidecar_cutoff" \
+      '$3==s && $4==w && $5==p && (cutoff=="" || $1>=cutoff) {
+         id=$2; lchr=($8==""?"claude":$8); kind=($9==""?"claude":$9) }
        END { if (id != "") printf "%s\t%s\t%s", kind, id, lchr }' "$log")"
+    [ -n "$log_hit" ] && hit="$log_hit"
   fi
   printf '%s' "$hit"
 }
