@@ -27,7 +27,7 @@ command -v python3 >/dev/null 2>&1 || { echo "no python3" >&2; exit 1; }
   else
     case "$current_launcher" in
       ""|claude|claude-personal) launcher="$profile_launcher" ;;
-      "contained $native_profile"|"jig $native_profile")
+      "jig $native_profile")
         if [ -n "$native_profile" ] && [ "$current_kind" = claude ] &&
            [ "$current_sid" = "$sid" ]; then
           launcher="$current_launcher"
@@ -35,7 +35,7 @@ command -v python3 >/dev/null 2>&1 || { echo "no python3" >&2; exit 1; }
           launcher="$profile_launcher"
         fi
         ;;
-      contained\ *|jig\ *) launcher="$profile_launcher" ;;
+      jig\ *) launcher="$profile_launcher" ;;
       *) launcher="$current_launcher" ;;
     esac
   fi

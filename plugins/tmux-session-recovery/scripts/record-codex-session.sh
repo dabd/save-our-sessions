@@ -35,7 +35,7 @@ case "$home_dir" in
 esac
 if [ -n "$native_launcher" ]; then
   case "${SOS_AGENT_LAUNCHER:-}" in
-    "contained $native_launcher"|"jig $native_launcher") launcher="$SOS_AGENT_LAUNCHER" ;;
+    "jig $native_launcher") launcher="$SOS_AGENT_LAUNCHER" ;;
   esac
 fi
 

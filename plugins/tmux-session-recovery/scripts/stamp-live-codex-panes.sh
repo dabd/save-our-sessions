@@ -82,7 +82,7 @@ while IFS="$tab" read -r pane_id pane_tty existing; do
   IFS=$'\t' read -r current_kind current_sid current_launcher <<<"$current"
   if [ "$current_kind" = codex ] && [ "$current_sid" = "$sid" ]; then
     case "$current_launcher" in
-      "contained $launcher"|"jig $launcher") launcher="$current_launcher" ;;
+      "jig $launcher") launcher="$current_launcher" ;;
     esac
   fi
 
