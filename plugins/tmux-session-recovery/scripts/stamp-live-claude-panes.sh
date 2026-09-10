@@ -18,8 +18,9 @@ command -v python3 >/dev/null 2>&1 || { echo "no python3" >&2; exit 1; }
   profile_launcher="$(basename "$config_dir")"; profile_launcher="${profile_launcher#.}"
   [ -n "$profile_launcher" ] || profile_launcher=claude
   contained_launcher=""
-  case "$profile_launcher" in
-    claude|claude-personal) contained_launcher="contained $profile_launcher" ;;
+  case "$config_dir" in
+    "$HOME/.claude") contained_launcher="contained claude" ;;
+    "$HOME/.claude-personal") contained_launcher="contained claude-personal" ;;
   esac
   if [ "$current_kind" = codex ]; then
     launcher="$profile_launcher"
@@ -27,7 +28,8 @@ command -v python3 >/dev/null 2>&1 || { echo "no python3" >&2; exit 1; }
     case "$current_launcher" in
       ""|claude|claude-personal) launcher="$profile_launcher" ;;
       "$contained_launcher")
-        if [ -n "$contained_launcher" ] && [ "$current_sid" = "$sid" ]; then
+        if [ -n "$contained_launcher" ] && [ "$current_kind" = claude ] &&
+           [ "$current_sid" = "$sid" ]; then
           launcher="$current_launcher"
         else
           launcher="$profile_launcher"

@@ -290,6 +290,26 @@ assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops 
 printf '@agent_launcher\tcontained claude; rm -rf /\n' >> "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
 assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops invalid contained launcher'
+tmux set -p -t "$TMUX_PANE" @agent_kind ''
+tmux set -p -t "$TMUX_PANE" @agent_session_id contained-claude
+tmux set -p -t "$TMUX_PANE" @agent_launcher 'contained claude-personal'
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops blank-kind contained launcher'
+tmux set -p -t "$TMUX_PANE" @agent_kind other
+tmux set -p -t "$TMUX_PANE" @agent_session_id contained-claude
+tmux set -p -t "$TMUX_PANE" @agent_launcher 'contained claude-personal'
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops foreign-kind contained launcher'
+
+reset_case
+export CLAUDE_CONFIG_DIR="$tmp/custom/.claude"
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+cat > "$CLAUDE_CONFIG_DIR/sessions/live.json" <<JSON
+{"pid":$$,"sessionId":"custom-claude","kind":"interactive","tmux":"test:@1.%7","updatedAt":60}
+JSON
+printf '@agent_kind\tclaude\n@agent_session_id\tcustom-claude\n@agent_launcher\tcontained claude\n' > "$TMUX_TEST_STATE"
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq claude "$(last_value @agent_launcher)" 'Claude refresh rejects custom home contained launcher'
 
 # Snapshot-time reconciliation repairs a stale Codex tuple even if the Claude
 # SessionStart hook was missed, and derives the current profile launcher.
@@ -341,6 +361,11 @@ printf 'test\t1\t0\twindow\tclaude\tsnapshot-id\tclaude\n' > "$TMUX_AGENT_SIDECA
 printf '2000-01-01T00:00:00Z\told-id\ttest\t1\t0\twindow\t/work\tclaude\tclaude\n' > "$TMUX_AGENT_LOG"
 assert_eq 'test:1.0 (window) -> claude --resume snapshot-id' \
   "$("$recover" 2>/dev/null)" 'old log row does not replace sidecar'
+
+printf 'test\t1\t0\twindow\tcodex\tcontained-id\tcontained codex\n' > "$TMUX_AGENT_SIDECAR"
+: > "$TMUX_AGENT_LOG"
+assert_eq 'test:1.0 (window) -> contained codex resume contained-id' \
+  "$("$recover" 2>/dev/null)" 'contained Codex launcher survives sidecar recovery'
 
 printf '2099-01-01T00:00:00Z\tnew-id\ttest\t1\t0\twindow\t/work\tclaude\tclaude\n' > "$TMUX_AGENT_LOG"
 assert_eq 'test:1.0 (window) -> claude --resume new-id' \
