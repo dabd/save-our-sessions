@@ -24,18 +24,19 @@ home_dir="${CODEX_HOME:-$HOME/.codex}"
 launcher="$(basename "$home_dir")"; launcher="${launcher#.}"
 [ -n "$launcher" ] || launcher="codex"
 
-# A contained launch may request that SOS replay the contained wrapper. Keep
-# this deliberately narrow: only the native work and personal homes may opt
-# in, and the requested wrapper must match that home exactly. Arbitrary shell
-# fragments must never become recovery commands.
+# A protected launch may request that SOS replay its wrapper. Keep this
+# deliberately narrow: only the native work and personal homes may opt in, and
+# the requested wrapper must match that home exactly. Arbitrary shell fragments
+# must never become recovery commands.
 case "$home_dir" in
   "$HOME/.codex") native_launcher="codex" ;;
   "$HOME/.codex-personal") native_launcher="codex-personal" ;;
   *) native_launcher="" ;;
 esac
-if [ -n "$native_launcher" ] &&
-   [ "${SOS_AGENT_LAUNCHER:-}" = "contained $native_launcher" ]; then
-  launcher="$SOS_AGENT_LAUNCHER"
+if [ -n "$native_launcher" ]; then
+  case "${SOS_AGENT_LAUNCHER:-}" in
+    "contained $native_launcher"|"jig $native_launcher") launcher="$SOS_AGENT_LAUNCHER" ;;
+  esac
 fi
 
 # Outside tmux, or no id: nothing to record.

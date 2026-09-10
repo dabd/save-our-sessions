@@ -17,25 +17,25 @@ command -v python3 >/dev/null 2>&1 || { echo "no python3" >&2; exit 1; }
   IFS=$'\t' read -r current_kind current_sid current_launcher <<<"$current"
   profile_launcher="$(basename "$config_dir")"; profile_launcher="${profile_launcher#.}"
   [ -n "$profile_launcher" ] || profile_launcher=claude
-  contained_launcher=""
+  native_profile=""
   case "$config_dir" in
-    "$HOME/.claude") contained_launcher="contained claude" ;;
-    "$HOME/.claude-personal") contained_launcher="contained claude-personal" ;;
+    "$HOME/.claude") native_profile="claude" ;;
+    "$HOME/.claude-personal") native_profile="claude-personal" ;;
   esac
   if [ "$current_kind" = codex ]; then
     launcher="$profile_launcher"
   else
     case "$current_launcher" in
       ""|claude|claude-personal) launcher="$profile_launcher" ;;
-      "$contained_launcher")
-        if [ -n "$contained_launcher" ] && [ "$current_kind" = claude ] &&
+      "contained $native_profile"|"jig $native_profile")
+        if [ -n "$native_profile" ] && [ "$current_kind" = claude ] &&
            [ "$current_sid" = "$sid" ]; then
           launcher="$current_launcher"
         else
           launcher="$profile_launcher"
         fi
         ;;
-      contained\ *) launcher="$profile_launcher" ;;
+      contained\ *|jig\ *) launcher="$profile_launcher" ;;
       *) launcher="$current_launcher" ;;
     esac
   fi

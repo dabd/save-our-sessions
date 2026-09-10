@@ -176,6 +176,12 @@ assert_eq 'contained codex' "$(last_value @agent_launcher)" 'contained Codex lau
 export SOS_AGENT_LAUNCHER='contained codex-personal'
 run_codex_hook mismatched-contained-codex
 assert_eq codex "$(last_value @agent_launcher)" 'mismatched Codex launcher falls back'
+export SOS_AGENT_LAUNCHER='jig codex'
+run_codex_hook jig-codex
+assert_eq 'jig codex' "$(last_value @agent_launcher)" 'Jig Codex launcher'
+export SOS_AGENT_LAUNCHER='jig codex-personal'
+run_codex_hook mismatched-jig-codex
+assert_eq codex "$(last_value @agent_launcher)" 'mismatched Jig Codex launcher falls back'
 export SOS_AGENT_LAUNCHER='codex; rm -rf /'
 run_codex_hook arbitrary-contained-codex
 assert_eq codex "$(last_value @agent_launcher)" 'arbitrary Codex launcher falls back'
@@ -190,6 +196,12 @@ assert_eq 'contained claude-personal' "$(last_value @agent_launcher)" 'contained
 export SOS_AGENT_LAUNCHER='contained claude'
 run_hook mismatched-contained-claude
 assert_eq claude-personal "$(last_value @agent_launcher)" 'mismatched Claude launcher falls back'
+export SOS_AGENT_LAUNCHER='jig claude-personal'
+run_hook jig-claude
+assert_eq 'jig claude-personal' "$(last_value @agent_launcher)" 'Jig Claude launcher'
+export SOS_AGENT_LAUNCHER='jig claude'
+run_hook mismatched-jig-claude
+assert_eq claude-personal "$(last_value @agent_launcher)" 'mismatched Jig Claude launcher falls back'
 export SOS_AGENT_LAUNCHER='contained claude-personal; rm -rf /'
 run_hook arbitrary-contained-claude
 assert_eq claude-personal "$(last_value @agent_launcher)" 'arbitrary Claude launcher falls back'
@@ -271,6 +283,9 @@ export TMUX_TEST_LSOF_PID=12345
 printf '@agent_kind\tcodex\n@agent_session_id\tcontained-codex\n@agent_launcher\tcontained codex\n' > "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
 assert_eq 'contained codex' "$(last_value @agent_launcher)" 'Codex refresh preserves same contained session'
+tmux set -p -t "$TMUX_PANE" @agent_launcher 'jig codex'
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
+assert_eq 'jig codex' "$(last_value @agent_launcher)" 'Codex refresh preserves same Jig session'
 tmux set -p -t "$TMUX_PANE" @agent_session_id old-codex
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
 assert_eq codex "$(last_value @agent_launcher)" 'Codex refresh drops mismatched contained session'
@@ -284,6 +299,9 @@ JSON
 printf '@agent_kind\tclaude\n@agent_session_id\tcontained-claude\n@agent_launcher\tcontained claude-personal\n' > "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
 assert_eq 'contained claude-personal' "$(last_value @agent_launcher)" 'Claude refresh preserves same contained session'
+tmux set -p -t "$TMUX_PANE" @agent_launcher 'jig claude-personal'
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq 'jig claude-personal' "$(last_value @agent_launcher)" 'Claude refresh preserves same Jig session'
 tmux set -p -t "$TMUX_PANE" @agent_session_id old-claude
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
 assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops mismatched contained session'
@@ -366,6 +384,10 @@ printf 'test\t1\t0\twindow\tcodex\tcontained-id\tcontained codex\n' > "$TMUX_AGE
 : > "$TMUX_AGENT_LOG"
 assert_eq 'test:1.0 (window) -> contained codex resume contained-id' \
   "$("$recover" 2>/dev/null)" 'contained Codex launcher survives sidecar recovery'
+
+printf 'test\t1\t0\twindow\tcodex\tjig-id\tjig codex\n' > "$TMUX_AGENT_SIDECAR"
+assert_eq 'test:1.0 (window) -> jig codex resume jig-id' \
+  "$("$recover" 2>/dev/null)" 'Jig Codex launcher survives sidecar recovery'
 
 printf '2099-01-01T00:00:00Z\tnew-id\ttest\t1\t0\twindow\t/work\tclaude\tclaude\n' > "$TMUX_AGENT_LOG"
 assert_eq 'test:1.0 (window) -> claude --resume new-id' \
