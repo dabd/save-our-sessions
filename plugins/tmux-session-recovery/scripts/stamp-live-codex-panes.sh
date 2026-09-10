@@ -74,6 +74,17 @@ while IFS="$tab" read -r pane_id pane_tty existing; do
     *)                   launcher="codex" ;;
   esac
 
+  # A recorder may have stamped the exact contained wrapper for this live
+  # native session. Preserve it through snapshot refresh; a new session or a
+  # profile mismatch returns to the derived native launcher.
+  current="$(tmux display-message -p -t "$pane_id" \
+    '#{@agent_kind}'$'\t''#{@agent_session_id}'$'\t''#{@agent_launcher}' 2>/dev/null)"
+  IFS=$'\t' read -r current_kind current_sid current_launcher <<<"$current"
+  if [ "$current_kind" = codex ] && [ "$current_sid" = "$sid" ] &&
+     [ "$current_launcher" = "contained $launcher" ]; then
+    launcher="$current_launcher"
+  fi
+
   # Always repair the complete tuple. The legacy Claude id is invalid once the
   # pane hosts Codex, even though the canonical Codex fields take precedence.
   tmux set -p -t "$pane_id" @agent_kind codex

@@ -22,6 +22,8 @@ case "$1" in
       exit 0
     fi
     while [ "$#" -gt 2 ]; do shift; done
+    awk -F'\t' -v option="$1" '$1!=option' "$TMUX_TEST_STATE" > "$TMUX_TEST_STATE.next"
+    mv "$TMUX_TEST_STATE.next" "$TMUX_TEST_STATE"
     printf '%s\t%s\n' "$1" "$2" >> "$TMUX_TEST_STATE"
     ;;
   display-message)
@@ -29,6 +31,12 @@ case "$1" in
     case "$format" in
       *window_id*) printf '%s\n' "$TMUX_TEST_PANE_KEY" ;;
       *pane_tty*) printf '%s\n' "$TMUX_TEST_PANE_TTY" ;;
+      *@agent_kind*@agent_session_id*@agent_launcher*)
+        kind="$(awk -F'\t' '$1=="@agent_kind"{v=$2} END{print v}' "$TMUX_TEST_STATE")"
+        id="$(awk -F'\t' '$1=="@agent_session_id"{v=$2} END{print v}' "$TMUX_TEST_STATE")"
+        launcher="$(awk -F'\t' '$1=="@agent_launcher"{v=$2} END{print v}' "$TMUX_TEST_STATE")"
+        printf '%s\t%s\t%s\n' "$kind" "$id" "$launcher"
+        ;;
       *@agent_kind*@agent_launcher*)
         kind="$(awk -F'\t' '$1=="@agent_kind"{v=$2} END{print v}' "$TMUX_TEST_STATE")"
         launcher="$(awk -F'\t' '$1=="@agent_launcher"{v=$2} END{print v}' "$TMUX_TEST_STATE")"
@@ -45,6 +53,11 @@ case "$1" in
     fi
     if [[ "$format" == *window_id* ]]; then
       printf '%%7\ttest:@1.%%7\t%s\n' "$TMUX_TEST_PANE_TTY"
+      exit 0
+    fi
+    if [[ "$format" == *pane_tty* ]]; then
+      id="$(awk -F'\t' '$1=="@agent_session_id"{v=$2} END{print v}' "$TMUX_TEST_STATE")"
+      printf '%%7\t%s\t%s\n' "$TMUX_TEST_PANE_TTY" "$id"
       exit 0
     fi
     if [[ "$format" == *pane_current_path* ]]; then
@@ -82,8 +95,12 @@ cat > "$tmp/bin/lsof" <<'FAKE_LSOF'
 if [ "${TMUX_TEST_LSOF_FAIL:-0}" = 1 ]; then
   exit 1
 fi
-if [ -n "${TMUX_TEST_LSOF_TTY:-}" ]; then
-  printf 'p%s\nn%s\n' "$$" "$TMUX_TEST_LSOF_TTY"
+if [[ " $* " == *' -a '* ]] && [ -n "${TMUX_TEST_LSOF_TTY:-}" ]; then
+  printf 'p%s\nn%s\n' "${TMUX_TEST_LSOF_PID:-$$}" "$TMUX_TEST_LSOF_TTY"
+elif [ -n "${TMUX_TEST_LSOF_ROLLOUT:-}" ]; then
+  printf 'p%s\nn%s\n' "${TMUX_TEST_LSOF_PID:-$$}" "$TMUX_TEST_LSOF_ROLLOUT"
+elif [ -n "${TMUX_TEST_LSOF_TTY:-}" ]; then
+  printf 'p%s\nn%s\n' "${TMUX_TEST_LSOF_PID:-$$}" "$TMUX_TEST_LSOF_TTY"
 fi
 FAKE_LSOF
 chmod +x "$tmp/bin/tmux" "$tmp/bin/ps" "$tmp/bin/lsof"
@@ -101,12 +118,13 @@ export TMUX_CLAUDE_LOG="$TMUX_AGENT_LOG"
 reset_case() {
   : > "$TMUX_TEST_STATE"
   : > "$TMUX_AGENT_LOG"
-  rm -rf "$tmp/config"
+  rm -rf "$tmp/config" "$HOME/.claude" "$HOME/.claude-personal" \
+    "$HOME/.codex" "$HOME/.codex-personal"
   mkdir -p "$tmp/config/sessions"
   export CLAUDE_CONFIG_DIR="$tmp/config"
   export TMUX_TEST_PANE_TTY='/dev/ttys007'
-  unset ANTHROPIC_BASE_URL TMUX_TEST_PS_TTY TMUX_TEST_PS_START
-  unset TMUX_TEST_LSOF_TTY TMUX_TEST_LSOF_FAIL TMUX_TEST_CURRENT_COMMAND
+  unset ANTHROPIC_BASE_URL SOS_AGENT_LAUNCHER TMUX_TEST_PS_TTY TMUX_TEST_PS_START
+  unset TMUX_TEST_LSOF_PID TMUX_TEST_LSOF_TTY TMUX_TEST_LSOF_ROLLOUT TMUX_TEST_LSOF_FAIL TMUX_TEST_CURRENT_COMMAND
 }
 
 run_hook() {
@@ -146,6 +164,36 @@ assert_eq codex-after-claude "$(last_value @agent_session_id)" 'Claude to Codex 
 assert_eq codex-personal "$(last_value @agent_launcher)" 'Claude to Codex launcher'
 assert_eq '' "$(last_value @claude_session_id)" 'Claude to Codex clears legacy id'
 unset CODEX_HOME
+
+# Contained launchers are an explicit, profile-bound opt-in. The recorder must
+# never turn an arbitrary environment value into a recovery command.
+reset_case
+export CODEX_HOME="$HOME/.codex"
+mkdir -p "$CODEX_HOME"
+export SOS_AGENT_LAUNCHER='contained codex'
+run_codex_hook contained-codex
+assert_eq 'contained codex' "$(last_value @agent_launcher)" 'contained Codex launcher'
+export SOS_AGENT_LAUNCHER='contained codex-personal'
+run_codex_hook mismatched-contained-codex
+assert_eq codex "$(last_value @agent_launcher)" 'mismatched Codex launcher falls back'
+export SOS_AGENT_LAUNCHER='codex; rm -rf /'
+run_codex_hook arbitrary-contained-codex
+assert_eq codex "$(last_value @agent_launcher)" 'arbitrary Codex launcher falls back'
+unset SOS_AGENT_LAUNCHER CODEX_HOME
+
+reset_case
+export CLAUDE_CONFIG_DIR="$HOME/.claude-personal"
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+export SOS_AGENT_LAUNCHER='contained claude-personal'
+run_hook contained-claude
+assert_eq 'contained claude-personal' "$(last_value @agent_launcher)" 'contained Claude launcher'
+export SOS_AGENT_LAUNCHER='contained claude'
+run_hook mismatched-contained-claude
+assert_eq claude-personal "$(last_value @agent_launcher)" 'mismatched Claude launcher falls back'
+export SOS_AGENT_LAUNCHER='contained claude-personal; rm -rf /'
+run_hook arbitrary-contained-claude
+assert_eq claude-personal "$(last_value @agent_launcher)" 'arbitrary Claude launcher falls back'
+unset SOS_AGENT_LAUNCHER
 
 reset_case
 cat > "$tmp/config/sessions/root.json" <<JSON
@@ -209,6 +257,39 @@ reset_case
 export ANTHROPIC_BASE_URL='https://api.kimi.example/v1'
 run_hook kimi-root
 assert_eq claude-kimi "$(last_value @agent_launcher)" 'backend launcher'
+
+# Snapshot refresh preserves a contained launcher only for the same live
+# session and the matching normal profile. Codex learns the profile from its
+# open rollout; Claude learns it from every configured live registry path.
+reset_case
+codex_rollout="$HOME/.codex/sessions/2026/09/10/rollout-2026-09-10T00-00-00-contained-codex.jsonl"
+mkdir -p "$(dirname "$codex_rollout")"
+printf '%s\n' '{"payload":{"session_id":"contained-codex"}}' > "$codex_rollout"
+export TMUX_TEST_LSOF_ROLLOUT="$codex_rollout"
+export TMUX_TEST_LSOF_TTY='/dev/ttys007'
+export TMUX_TEST_LSOF_PID=12345
+printf '@agent_kind\tcodex\n@agent_session_id\tcontained-codex\n@agent_launcher\tcontained codex\n' > "$TMUX_TEST_STATE"
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
+assert_eq 'contained codex' "$(last_value @agent_launcher)" 'Codex refresh preserves same contained session'
+tmux set -p -t "$TMUX_PANE" @agent_session_id old-codex
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
+assert_eq codex "$(last_value @agent_launcher)" 'Codex refresh drops mismatched contained session'
+
+reset_case
+export CLAUDE_CONFIG_DIR="$HOME/.claude-personal"
+mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
+cat > "$CLAUDE_CONFIG_DIR/sessions/live.json" <<JSON
+{"pid":$$,"sessionId":"contained-claude","kind":"interactive","tmux":"test:@1.%7","updatedAt":59}
+JSON
+printf '@agent_kind\tclaude\n@agent_session_id\tcontained-claude\n@agent_launcher\tcontained claude-personal\n' > "$TMUX_TEST_STATE"
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq 'contained claude-personal' "$(last_value @agent_launcher)" 'Claude refresh preserves same contained session'
+tmux set -p -t "$TMUX_PANE" @agent_session_id old-claude
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops mismatched contained session'
+printf '@agent_launcher\tcontained claude; rm -rf /\n' >> "$TMUX_TEST_STATE"
+"$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops invalid contained launcher'
 
 # Snapshot-time reconciliation repairs a stale Codex tuple even if the Claude
 # SessionStart hook was missed, and derives the current profile launcher.

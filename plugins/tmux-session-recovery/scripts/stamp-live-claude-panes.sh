@@ -13,16 +13,28 @@ command -v python3 >/dev/null 2>&1 || { echo "no python3" >&2; exit 1; }
   [ -n "$pane_id" ] && [ -n "$sid" ] || continue
 
   current="$(tmux display-message -p -t "$pane_id" \
-    '#{@agent_kind}'$'\t''#{@agent_launcher}' 2>/dev/null)"
-  current_kind="${current%%$'\t'*}"
-  launcher="${current#*$'\t'}"
+    '#{@agent_kind}'$'\t''#{@agent_session_id}'$'\t''#{@agent_launcher}' 2>/dev/null)"
+  IFS=$'\t' read -r current_kind current_sid current_launcher <<<"$current"
   profile_launcher="$(basename "$config_dir")"; profile_launcher="${profile_launcher#.}"
   [ -n "$profile_launcher" ] || profile_launcher=claude
+  contained_launcher=""
+  case "$profile_launcher" in
+    claude|claude-personal) contained_launcher="contained $profile_launcher" ;;
+  esac
   if [ "$current_kind" = codex ]; then
     launcher="$profile_launcher"
   else
-    case "$launcher" in
+    case "$current_launcher" in
       ""|claude|claude-personal) launcher="$profile_launcher" ;;
+      "$contained_launcher")
+        if [ -n "$contained_launcher" ] && [ "$current_sid" = "$sid" ]; then
+          launcher="$current_launcher"
+        else
+          launcher="$profile_launcher"
+        fi
+        ;;
+      contained\ *) launcher="$profile_launcher" ;;
+      *) launcher="$current_launcher" ;;
     esac
   fi
 
