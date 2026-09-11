@@ -165,17 +165,17 @@ assert_eq codex-personal "$(last_value @agent_launcher)" 'Claude to Codex launch
 assert_eq '' "$(last_value @claude_session_id)" 'Claude to Codex clears legacy id'
 unset CODEX_HOME
 
-# Jig launchers are an explicit, profile-bound opt-in. The recorder must
+# jig launchers are an explicit, profile-bound opt-in. The recorder must
 # never turn an arbitrary environment value into a recovery command.
 reset_case
 export CODEX_HOME="$HOME/.codex"
 mkdir -p "$CODEX_HOME"
 export SOS_AGENT_LAUNCHER='jig codex'
 run_codex_hook jig-codex
-assert_eq 'jig codex' "$(last_value @agent_launcher)" 'Jig Codex launcher'
+assert_eq 'jig codex' "$(last_value @agent_launcher)" 'jig Codex launcher'
 export SOS_AGENT_LAUNCHER='jig codex-personal'
 run_codex_hook mismatched-jig-codex
-assert_eq codex "$(last_value @agent_launcher)" 'mismatched Jig Codex launcher falls back'
+assert_eq codex "$(last_value @agent_launcher)" 'mismatched jig Codex launcher falls back'
 export SOS_AGENT_LAUNCHER='codex; rm -rf /'
 run_codex_hook arbitrary-jig-codex
 assert_eq codex "$(last_value @agent_launcher)" 'arbitrary Codex launcher falls back'
@@ -186,10 +186,10 @@ export CLAUDE_CONFIG_DIR="$HOME/.claude-personal"
 mkdir -p "$CLAUDE_CONFIG_DIR/sessions"
 export SOS_AGENT_LAUNCHER='jig claude-personal'
 run_hook jig-claude
-assert_eq 'jig claude-personal' "$(last_value @agent_launcher)" 'Jig Claude launcher'
+assert_eq 'jig claude-personal' "$(last_value @agent_launcher)" 'jig Claude launcher'
 export SOS_AGENT_LAUNCHER='jig claude'
 run_hook mismatched-jig-claude
-assert_eq claude-personal "$(last_value @agent_launcher)" 'mismatched Jig Claude launcher falls back'
+assert_eq claude-personal "$(last_value @agent_launcher)" 'mismatched jig Claude launcher falls back'
 export SOS_AGENT_LAUNCHER='jig claude-personal; rm -rf /'
 run_hook arbitrary-jig-claude
 assert_eq claude-personal "$(last_value @agent_launcher)" 'arbitrary Claude launcher falls back'
@@ -258,7 +258,7 @@ export ANTHROPIC_BASE_URL='https://api.kimi.example/v1'
 run_hook kimi-root
 assert_eq claude-kimi "$(last_value @agent_launcher)" 'backend launcher'
 
-# Snapshot refresh preserves a Jig launcher only for the same live
+# Snapshot refresh preserves a jig launcher only for the same live
 # session and the matching normal profile. Codex learns the profile from its
 # open rollout; Claude learns it from every configured live registry path.
 reset_case
@@ -270,10 +270,10 @@ export TMUX_TEST_LSOF_TTY='/dev/ttys007'
 export TMUX_TEST_LSOF_PID=12345
 printf '@agent_kind\tcodex\n@agent_session_id\tjig-codex\n@agent_launcher\tjig codex\n' > "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
-assert_eq 'jig codex' "$(last_value @agent_launcher)" 'Codex refresh preserves same Jig session'
+assert_eq 'jig codex' "$(last_value @agent_launcher)" 'Codex refresh preserves same jig session'
 tmux set -p -t "$TMUX_PANE" @agent_session_id old-codex
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-codex-panes.sh" >/dev/null
-assert_eq codex "$(last_value @agent_launcher)" 'Codex refresh drops mismatched Jig session'
+assert_eq codex "$(last_value @agent_launcher)" 'Codex refresh drops mismatched jig session'
 
 reset_case
 export CLAUDE_CONFIG_DIR="$HOME/.claude-personal"
@@ -283,23 +283,23 @@ cat > "$CLAUDE_CONFIG_DIR/sessions/live.json" <<JSON
 JSON
 printf '@agent_kind\tclaude\n@agent_session_id\tjig-claude\n@agent_launcher\tjig claude-personal\n' > "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
-assert_eq 'jig claude-personal' "$(last_value @agent_launcher)" 'Claude refresh preserves same Jig session'
+assert_eq 'jig claude-personal' "$(last_value @agent_launcher)" 'Claude refresh preserves same jig session'
 tmux set -p -t "$TMUX_PANE" @agent_session_id old-claude
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
-assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops mismatched Jig session'
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops mismatched jig session'
 printf '@agent_launcher\tjig claude; rm -rf /\n' >> "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
-assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops invalid Jig launcher'
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops invalid jig launcher'
 tmux set -p -t "$TMUX_PANE" @agent_kind ''
 tmux set -p -t "$TMUX_PANE" @agent_session_id jig-claude
 tmux set -p -t "$TMUX_PANE" @agent_launcher 'jig claude-personal'
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
-assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops blank-kind Jig launcher'
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops blank-kind jig launcher'
 tmux set -p -t "$TMUX_PANE" @agent_kind other
 tmux set -p -t "$TMUX_PANE" @agent_session_id jig-claude
 tmux set -p -t "$TMUX_PANE" @agent_launcher 'jig claude-personal'
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
-assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops foreign-kind Jig launcher'
+assert_eq claude-personal "$(last_value @agent_launcher)" 'Claude refresh drops foreign-kind jig launcher'
 
 reset_case
 export CLAUDE_CONFIG_DIR="$tmp/custom/.claude"
@@ -309,7 +309,7 @@ cat > "$CLAUDE_CONFIG_DIR/sessions/live.json" <<JSON
 JSON
 printf '@agent_kind\tclaude\n@agent_session_id\tcustom-claude\n@agent_launcher\tjig claude\n' > "$TMUX_TEST_STATE"
 "$repo/plugins/tmux-session-recovery/scripts/stamp-live-claude-panes.sh"
-assert_eq claude "$(last_value @agent_launcher)" 'Claude refresh rejects custom home Jig launcher'
+assert_eq claude "$(last_value @agent_launcher)" 'Claude refresh rejects custom home jig launcher'
 
 # Snapshot-time reconciliation repairs a stale Codex tuple even if the Claude
 # SessionStart hook was missed, and derives the current profile launcher.
@@ -364,7 +364,7 @@ assert_eq 'test:1.0 (window) -> claude --resume snapshot-id' \
 
 printf 'test\t1\t0\twindow\tcodex\tjig-id\tjig codex\n' > "$TMUX_AGENT_SIDECAR"
 assert_eq 'test:1.0 (window) -> jig codex resume jig-id' \
-  "$("$recover" 2>/dev/null)" 'Jig Codex launcher survives sidecar recovery'
+  "$("$recover" 2>/dev/null)" 'jig Codex launcher survives sidecar recovery'
 
 printf '2099-01-01T00:00:00Z\tnew-id\ttest\t1\t0\twindow\t/work\tclaude\tclaude\n' > "$TMUX_AGENT_LOG"
 assert_eq 'test:1.0 (window) -> claude --resume new-id' \

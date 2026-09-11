@@ -23,6 +23,17 @@ alias sos="$HOME/projects/mystuff/save-our-sessions/plugins/tmux-session-recover
 
 Run `sos` in any restored pane. It prints one `claude --resume <id>` per window on stdout, the unplaced-sessions report on stderr. It drives nothing.
 
+## jig launchers
+
+Plugin version `0.1.2` preserves launches through
+[jig](https://github.com/dabd/jig), including `jig codex`, `jig claude` and their
+personal profiles. The recorder accepts the wrapper only when it matches the
+native profile; snapshot refresh retains it only for the same live session.
+Recovery therefore emits the matching `jig <profile>` resume command.
+
+SOS preserves session identity and the launcher. It does not enforce filesystem
+permissions or prevent permission changes inside the native client.
+
 ## Wire the snapshot (tmux-resurrect)
 
 Recovery pairs with [tmux-resurrect](https://github.com/tmux-plugins/tmux-resurrect). Snapshot each pane's id at every resurrect save. In `tmux.conf`:

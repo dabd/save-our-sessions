@@ -69,6 +69,17 @@ be backfilled: `scripts/stamp-live-codex-panes.sh` finds each pane's live
 Codex process via its open rollout file, derives the session id and launcher,
 and stamps the pane. Idempotent; run it any time before a restart.
 
+## jig launcher preservation
+
+Version `0.1.2` recognizes the profile-bound `SOS_AGENT_LAUNCHER` marker supplied
+by [jig](https://github.com/dabd/jig). It records `jig codex`, `jig claude`, or the
+matching personal profile instead of the plain client command. Arbitrary command
+strings, mismatched profiles and stale session markers are rejected. Recovery
+preserves the selected wrapper and conversation ID.
+
+This is launcher preservation, not a filesystem enforcement layer. The resumed
+launcher and native client determine the effective permissions.
+
 ## Window-MRU preservation
 
 For configs whose window picker sorts on a per-window `@lf` focus stamp (an
