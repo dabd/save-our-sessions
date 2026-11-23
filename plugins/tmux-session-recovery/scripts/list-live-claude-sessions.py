@@ -23,12 +23,16 @@ def live_pid(pid: int) -> bool:
 
 
 def process_start(pid: int) -> str:
+    # Claude records procStart in the C locale ("Mon Nov 23 12:40:08 2026").
+    # ps formats lstart in the user's locale (en_GB: "Mon 23 Nov ..."), so
+    # without LC_ALL=C no session ever matches and every pane is skipped.
     try:
         result = subprocess.run(
             ["ps", "-p", str(pid), "-o", "lstart="],
             capture_output=True,
             check=False,
             text=True,
+            env={**os.environ, "LC_ALL": "C"},
         )
         return result.stdout.strip()
     except OSError:
