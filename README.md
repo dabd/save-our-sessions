@@ -44,6 +44,22 @@ set -g @resurrect-hook-post-save-all '"$HOME/path/to/save-our-sessions/plugins/t
 
 Point at the script directly, not via `run-shell`. resurrect runs the hook with `eval` in a plain shell, and a `\t` in a tmux format string stays literal, so the inline version fails.
 
+## Resume automatically after a restore
+
+To resume sessions without running `sos` by hand, wire the post-restore hook:
+
+```tmux
+set -g @resurrect-hook-post-restore-all '"$HOME/path/to/save-our-sessions/plugins/tmux-session-recovery/scripts/tmux-agent-post-restore.sh"'
+```
+
+It restores the window-MRU order, then starts `tmux-agent-autoresume.sh` in the background. That script waits 10 seconds, then types each command `sos` prints into its pane, one every 5 seconds. It skips a pane when:
+
+- the pane's foreground process is not a plain shell, or a Claude or Codex process already runs on its terminal
+- the session id is already running anywhere
+- the snapshot places the same session id in more than one pane, so a stale snapshot cannot start one conversation twice
+
+It records each resume and skip in `~/.local/share/tmux/autoresume.log`. Turn it off with `set -g @sos-auto-resume off`. `TMUX_AGENT_RESUME_INITIAL_DELAY` and `TMUX_AGENT_RESUME_DELAY` change the two waits.
+
 ## License
 
 MIT.
