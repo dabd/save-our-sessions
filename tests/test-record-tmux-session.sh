@@ -353,6 +353,24 @@ printf '@agent_kind\tclaude\n@agent_session_id\tkeep-on-detector-failure\n@agent
 assert_eq keep-on-detector-failure "$(cut -f6 "$TMUX_AGENT_SIDECAR")" \
   'snapshot keeps stamps when a detector fails'
 
+# Only one snapshot runs at a time: a live lock owner makes a new run skip
+# without touching the sidecar, and a lock left by a dead run is reclaimed.
+snapshot_lock="$(dirname "$TMUX_AGENT_SIDECAR")/.agent-snapshot.lock"
+assert_eq '' "$(ls -d "$snapshot_lock" 2>/dev/null)" 'snapshot releases its lock'
+printf 'held-sidecar\n' > "$TMUX_AGENT_SIDECAR"
+sleep 30 &
+holder=$!
+mkdir "$snapshot_lock"
+echo "$holder" > "$snapshot_lock/pid"
+"$snapshot"
+assert_eq held-sidecar "$(cat "$TMUX_AGENT_SIDECAR")" 'snapshot skips while another run holds the lock'
+kill "$holder"
+wait "$holder" 2>/dev/null || true
+"$snapshot"
+assert_eq keep-on-detector-failure "$(cut -f6 "$TMUX_AGENT_SIDECAR")" \
+  'snapshot reclaims a lock left by a dead run'
+assert_eq '' "$(ls -d "$snapshot_lock" 2>/dev/null)" 'reclaimed lock is released'
+
 # An existing sidecar is authoritative for all older log rows, including
 # positions it intentionally omits. A newer log row supersedes a stale sidecar
 # row to close the autosave gap, and a missing sidecar retains log-only recovery.

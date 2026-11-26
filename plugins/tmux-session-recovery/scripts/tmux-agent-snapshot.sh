@@ -19,6 +19,24 @@ out="${TMUX_AGENT_SIDECAR:-${TMUX_CLAUDE_SIDECAR:-$HOME/.local/share/tmux/resurr
 mkdir -p "$(dirname "$out")" 2>/dev/null || true
 tab=$'\t'
 
+# Run one snapshot at a time. Continuum saves on a timer and resurrect waits for
+# this hook, so when a snapshot outlasts the interval the runs stack up; dozens
+# of concurrent runs flood the tmux server with commands and stall typing in
+# every pane. A newer save supersedes this one, so skip instead of waiting. The
+# lock records its owner's PID so a run that was killed does not block later ones.
+lock="$(dirname "$out")/.agent-snapshot.lock"
+if ! mkdir "$lock" 2>/dev/null; then
+  owner="$(cat "$lock/pid" 2>/dev/null || true)"
+  if [ -n "$owner" ] && kill -0 "$owner" 2>/dev/null; then
+    exit 0
+  fi
+  rm -rf "$lock"
+  mkdir "$lock" 2>/dev/null || exit 0
+fi
+live_panes=""
+trap 'rm -f "$live_panes"; rm -rf "$lock"' EXIT
+echo "$$" > "$lock/pid"
+
 # Refresh both agents from live process state before every snapshot. This
 # repairs late/missed hooks and records which panes genuinely host an agent.
 # Shell panes absent from that live set have their stale recovery tuple cleared;
@@ -26,7 +44,6 @@ tab=$'\t'
 # so Claude's explicit interactive-root registry wins over an incidental Codex
 # rollout opened by a Claude process.
 live_panes="$(mktemp)"
-trap 'rm -f "$live_panes"' EXIT
 : > "$live_panes"
 detectors_ok=true
 if ! TMUX_LIVE_AGENT_PANES="$live_panes" \
